@@ -246,7 +246,7 @@ Inspector responsif mengukur halaman pada 1440, 768, dan 390 piksel: 0 FAIL dan 
 
 ### Perintah Git untuk tahap ini
 
-Commit 2 belum dibuat. Jalankan perintah berikut setelah pemeriksaan akhir:
+Commit 2 dibuat dengan pesan berikut:
 
 ```powershell
 git add routes/web.php resources/views/kasir.blade.php docs/proses-pengerjaan.md
@@ -259,3 +259,97 @@ git commit -m "feat(ui): membuat form input dan tabel kasir dengan bootstrap"
 1. Apa fungsi `@csrf` pada form?
 2. Mengapa data Blade ditampilkan dengan `{{ }}`?
 3. Mengapa route `/` hanya menampilkan view pada tahap UI ini?
+
+## Commit 3: Kerangka Class OOP
+
+### Tujuan
+
+Membuat class `KasirService` dengan property private serta getter dan setter. Logika transaksi belum ditambahkan pada tahap ini.
+
+### File yang dibuat
+
+- `app/Services/KasirService.php`: class service untuk menyimpan daftar belanja, status member, dan metode bayar.
+- `docs/proses-pengerjaan.md`: catatan proses untuk seluruh commit disimpan di file ini.
+
+### Proses
+
+1. Membuat namespace `App\Services` agar class sesuai dengan autoload PSR-4 project.
+2. Membuat tiga property private dengan tipe dan nilai awal sesuai rencana.
+3. Membuat getter dan setter bertipe untuk setiap property.
+4. Tidak menambahkan perhitungan atau validasi transaksi; hal tersebut menjadi bagian Commit 4.
+
+### Isi lengkap `app/Services/KasirService.php`
+
+```php
+<?php
+
+namespace App\Services;
+
+class KasirService
+{
+    private array $daftarBelanja = [];
+
+    private string $statusMember = 'non-member';
+
+    private string $metodeBayar = 'tunai';
+
+    public function getDaftarBelanja(): array
+    {
+        return $this->daftarBelanja;
+    }
+
+    public function setDaftarBelanja(array $daftarBelanja): void
+    {
+        $this->daftarBelanja = $daftarBelanja;
+    }
+
+    public function getStatusMember(): string
+    {
+        return $this->statusMember;
+    }
+
+    public function setStatusMember(string $statusMember): void
+    {
+        $this->statusMember = $statusMember;
+    }
+
+    public function getMetodeBayar(): string
+    {
+        return $this->metodeBayar;
+    }
+
+    public function setMetodeBayar(string $metodeBayar): void
+    {
+        $this->metodeBayar = $metodeBayar;
+    }
+}
+```
+
+### Alur sederhana
+
+Class menyimpan data transaksi di property private sehingga kode luar tidak mengakses property secara langsung. Getter membaca nilainya dan setter mengubah nilainya. Perhitungan akan ditambahkan pada tahap berikutnya.
+
+### Cara mengetes
+
+Dari folder project, jalankan:
+
+```powershell
+php -l app/Services/KasirService.php
+php artisan test
+```
+
+`php -l` memastikan sintaks file valid. Test Laravel memastikan perubahan tidak merusak test yang sudah tersedia.
+
+### Perintah Git untuk tahap ini
+
+```powershell
+git add app/Services/KasirService.php docs/proses-pengerjaan.md
+git diff --cached --check
+git commit -m "feat(oop): membuat kerangka class KasirService dan encapsulation"
+```
+
+### Pertanyaan latihan
+
+1. Apa tujuan property `private` pada class?
+2. Apa perbedaan tugas getter dan setter?
+3. Mengapa `daftarBelanja` bertipe `array`, sedangkan `statusMember` bertipe `string`?
