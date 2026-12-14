@@ -30,16 +30,16 @@
                             @csrf
                             <div class="mb-3">
                                 <label for="nama_barang" class="form-label">Nama barang</label>
-                                <input type="text" class="form-control" id="nama_barang" name="nama_barang" maxlength="50" required>
+                                <input type="text" class="form-control" id="nama_barang" name="nama_barang" maxlength="50" value="{{ is_scalar(old('nama_barang')) ? old('nama_barang') : '' }}" required>
                             </div>
                             <div class="row g-3">
                                 <div class="col-sm-6">
                                     <label for="harga" class="form-label">Harga satuan</label>
-                                    <input type="number" class="form-control" id="harga" name="harga" min="1" step="1" required>
+                                    <input type="number" class="form-control" id="harga" name="harga" min="1" step="1" value="{{ is_scalar(old('harga')) ? old('harga') : '' }}" required>
                                 </div>
                                 <div class="col-sm-6">
                                     <label for="jumlah" class="form-label">Jumlah</label>
-                                    <input type="number" class="form-control" id="jumlah" name="jumlah" min="1" step="1" required>
+                                    <input type="number" class="form-control" id="jumlah" name="jumlah" min="1" step="1" value="{{ is_scalar(old('jumlah')) ? old('jumlah') : '' }}" required>
                                 </div>
                             </div>
                             <button type="submit" class="btn btn-dark w-100 mt-3">Tambah ke keranjang</button>
@@ -56,16 +56,16 @@
                                 <div class="col-sm-6">
                                     <label for="status_member" class="form-label">Status member</label>
                                     <select class="form-select" id="status_member" name="status_member">
-                                        <option value="non-member" selected>Non-member</option>
-                                        <option value="member">Member</option>
+                                        <option value="non-member" {{ old('status_member', $statusMember) === 'non-member' ? 'selected' : '' }}>Non-member</option>
+                                        <option value="member" {{ old('status_member', $statusMember) === 'member' ? 'selected' : '' }}>Member</option>
                                     </select>
                                 </div>
                                 <div class="col-sm-6">
                                     <label for="metode_bayar" class="form-label">Metode bayar</label>
                                     <select class="form-select" id="metode_bayar" name="metode_bayar">
-                                        <option value="tunai" selected>Tunai</option>
-                                        <option value="debit">Debit</option>
-                                        <option value="qris">QRIS</option>
+                                        <option value="tunai" {{ old('metode_bayar', $metodeBayar) === 'tunai' ? 'selected' : '' }}>Tunai</option>
+                                        <option value="debit" {{ old('metode_bayar', $metodeBayar) === 'debit' ? 'selected' : '' }}>Debit</option>
+                                        <option value="qris" {{ old('metode_bayar', $metodeBayar) === 'qris' ? 'selected' : '' }}>QRIS</option>
                                     </select>
                                 </div>
                             </div>
@@ -91,9 +91,21 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <tr>
-                                        <td colspan="5" class="text-center text-body-secondary py-4">Belum ada barang</td>
-                                    </tr>
+                                    @if (count($daftarBelanja) > 0)
+                                        @foreach ($daftarBelanja as $index => $barang)
+                                            <tr>
+                                                <td>{{ $index + 1 }}</td>
+                                                <td>{{ $barang['nama'] }}</td>
+                                                <td class="text-end">Rp{{ number_format($barang['harga'], 0, ',', '.') }}</td>
+                                                <td class="text-end">{{ $barang['jumlah'] }}</td>
+                                                <td class="text-end">Rp{{ number_format($barang['harga'] * $barang['jumlah'], 0, ',', '.') }}</td>
+                                            </tr>
+                                        @endforeach
+                                    @else
+                                        <tr>
+                                            <td colspan="5" class="text-center text-body-secondary py-4">Belum ada barang</td>
+                                        </tr>
+                                    @endif
                                 </tbody>
                             </table>
                         </div>
@@ -105,22 +117,25 @@
                         <h2 class="h5 card-title" id="judul-ringkasan">Ringkasan Pembayaran</h2>
                         <dl class="row mb-3">
                             <dt class="col-7 fw-normal">Subtotal</dt>
-                            <dd class="col-5 text-end">Rp{{ number_format(0, 0, ',', '.') }}</dd>
+                            <dd class="col-5 text-end">Rp{{ number_format($subtotal, 0, ',', '.') }}</dd>
                             <dt class="col-7 fw-normal">Status</dt>
-                            <dd class="col-5 text-end">Non-member</dd>
+                            <dd class="col-5 text-end">{{ $statusMember === 'member' ? 'Member' : 'Non-member' }}</dd>
                             <dt class="col-7 fw-normal">Diskon</dt>
-                            <dd class="col-5 text-end">Rp{{ number_format(0, 0, ',', '.') }}</dd>
+                            <dd class="col-5 text-end">Rp{{ number_format($diskon, 0, ',', '.') }}</dd>
                             <dt class="col-7 fw-normal">Metode Bayar</dt>
-                            <dd class="col-5 text-end">Tunai</dd>
+                            <dd class="col-5 text-end">{{ $metodeBayar === 'qris' ? 'QRIS' : ucfirst($metodeBayar) }}</dd>
                             <dt class="col-7 fw-normal">Biaya Admin</dt>
-                            <dd class="col-5 text-end">Rp{{ number_format(0, 0, ',', '.') }}</dd>
+                            <dd class="col-5 text-end">Rp{{ number_format($biayaAdmin, 0, ',', '.') }}</dd>
                         </dl>
                         <div class="border-top pt-3 d-flex align-items-center justify-content-between gap-3">
                             <span class="fw-semibold">Total Bayar</span>
-                            <span class="fs-5 fw-semibold text-nowrap">Rp{{ number_format(0, 0, ',', '.') }}</span>
+                            <span class="fs-5 fw-semibold text-nowrap">Rp{{ number_format($total, 0, ',', '.') }}</span>
                         </div>
                         <div class="d-flex justify-content-end mt-3">
-                            <button type="button" class="btn btn-outline-secondary">Reset transaksi</button>
+                            <form action="/reset" method="POST">
+                                @csrf
+                                <button type="submit" class="btn btn-outline-secondary">Reset transaksi</button>
+                            </form>
                         </div>
                     </div>
                 </section>
