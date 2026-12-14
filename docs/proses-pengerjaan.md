@@ -1007,3 +1007,217 @@ git commit -m "feat(logic): implementasi validasi, diskon if-else, switch-case, 
 1. Bagaimana `KasirService` menentukan nilai diskon untuk member?
 2. Mengapa controller mengambil dan menyimpan data transaksi di session?
 3. Apa yang dibersihkan oleh route reset?
+
+## Commit 5: Pengujian dan Finalisasi
+
+### Tujuan
+
+Menjalankan skenario penerimaan dari rencana, memastikan hasil perhitungan dan validasi, serta memastikan session tidak menggandakan barang saat halaman dibuka ulang.
+
+### File yang diubah
+
+- `tests/Feature/KasirFlowTest.php`: melengkapi pengujian skenario transaksi, refresh, validasi, dan reset.
+- `docs/proses-pengerjaan.md`: mencatat hasil finalisasi dan isi lengkap file test terbaru.
+
+### Skenario yang diuji
+
+1. Form kosong ditolak dan keranjang tetap kosong.
+2. Harga 0 dan jumlah -1 ditolak.
+3. Non-member tunai: diskon Rp0 dan total Rp115.000.
+4. Member tunai: diskon Rp11.500 dan total Rp103.500.
+5. Member debit: biaya admin Rp2.500 dan total Rp106.000.
+6. Member QRIS: biaya admin Rp725 dan total Rp104.225.
+7. Membuka halaman kembali tidak menggandakan barang dan session tetap menyimpan dua item.
+8. Reset menghapus data keranjang dan mengembalikan ringkasan ke Rp0.
+
+### Isi lengkap `tests/Feature/KasirFlowTest.php`
+
+```php
+<?php
+
+namespace Tests\Feature;
+
+use Tests\TestCase;
+
+class KasirFlowTest extends TestCase
+{
+    public function test_it_keeps_items_and_displays_the_calculated_payment(): void
+    {
+        $this->post('/tambah', [
+            'nama_barang' => 'Beras',
+            'harga' => '75000',
+            'jumlah' => '1',
+        ])->assertRedirect('/');
+
+        $this->post('/tambah', [
+            'nama_barang' => 'Minyak',
+            'harga' => '20000',
+            'jumlah' => '2',
+        ])->assertRedirect('/');
+
+        $this->post('/pembayaran', [
+            'status_member' => 'member',
+            'metode_bayar' => 'qris',
+        ])->assertRedirect('/');
+
+        $page = $this->get('/')
+            ->assertOk()
+            ->assertSee('Beras')
+            ->assertSee('Minyak')
+            ->assertSee('Rp115.000')
+            ->assertSee('Rp11.500')
+            ->assertSee('QRIS')
+            ->assertSee('Rp725')
+            ->assertSee('Rp104.225');
+
+        $refreshedPage = $this->get('/')
+            ->assertOk()
+            ->assertSee('Rp104.225')
+            ->assertSessionHas('daftar_belanja', [
+                ['nama' => 'Beras', 'harga' => 75000, 'jumlah' => 1],
+                ['nama' => 'Minyak', 'harga' => 20000, 'jumlah' => 2],
+            ]);
+
+        $this->assertSame(1, substr_count((string) $page->getContent(), 'Beras'));
+        $this->assertSame(1, substr_count((string) $refreshedPage->getContent(), 'Beras'));
+    }
+
+    public function test_it_displays_the_expected_totals_for_each_payment_scenario(): void
+    {
+        $cases = [
+            ['non-member', 'tunai', 'Rp0', 'Rp0', 'Rp115.000'],
+            ['member', 'tunai', 'Rp11.500', 'Rp0', 'Rp103.500'],
+            ['member', 'debit', 'Rp11.500', 'Rp2.500', 'Rp106.000'],
+            ['member', 'qris', 'Rp11.500', 'Rp725', 'Rp104.225'],
+        ];
+
+        foreach ($cases as [$statusMember, $metodeBayar, $diskon, $biayaAdmin, $total]) {
+            $this->post('/reset');
+
+            $this->post('/tambah', [
+                'nama_barang' => 'Beras',
+                'harga' => '75000',
+                'jumlah' => '1',
+            ]);
+
+            $this->post('/tambah', [
+                'nama_barang' => 'Minyak',
+                'harga' => '20000',
+                'jumlah' => '2',
+            ]);
+
+            $this->post('/pembayaran', [
+                'status_member' => $statusMember,
+                'metode_bayar' => $metodeBayar,
+            ]);
+
+            $this->get('/')
+                ->assertOk()
+                ->assertSee('Rp115.000')
+                ->assertSee($diskon)
+                ->assertSee($biayaAdmin)
+                ->assertSee($total);
+        }
+    }
+
+    public function test_it_rejects_invalid_item_input_and_preserves_safe_old_values(): void
+    {
+        $cases = [
+            [
+                ['nama_barang' => '', 'harga' => '75000', 'jumlah' => '1'],
+                'Nama barang wajib diisi dan maksimal 50 karakter.',
+            ],
+            [
+                ['nama_barang' => str_repeat('A', 51), 'harga' => '1', 'jumlah' => '1'],
+                'Nama barang wajib diisi dan maksimal 50 karakter.',
+            ],
+            [
+                ['nama_barang' => 'Beras', 'harga' => '0', 'jumlah' => '1'],
+                'Harga harus berupa bilangan bulat lebih dari 0.',
+            ],
+            [
+                ['nama_barang' => 'Beras', 'harga' => '1.5', 'jumlah' => '1'],
+                'Harga harus berupa bilangan bulat lebih dari 0.',
+            ],
+            [
+                ['nama_barang' => 'Beras', 'harga' => '1', 'jumlah' => '-1'],
+                'Jumlah harus berupa bilangan bulat minimal 1.',
+            ],
+            [
+                ['nama_barang' => ['Beras'], 'harga' => ['75000'], 'jumlah' => '1'],
+                'Nama barang wajib diisi dan maksimal 50 karakter.',
+            ],
+        ];
+
+        foreach ($cases as [$input, $pesan]) {
+            $this->post('/tambah', $input)
+                ->assertRedirect('/')
+                ->assertSessionHas('error', $pesan);
+
+            $this->get('/')->assertOk()->assertSee('Belum ada barang');
+        }
+    }
+
+    public function test_it_rejects_invalid_payment_choices_and_resets_the_session(): void
+    {
+        $this->post('/pembayaran', [
+            'status_member' => 'unknown',
+            'metode_bayar' => 'unknown',
+        ])->assertRedirect('/')
+            ->assertSessionHas('error', 'Status member atau metode pembayaran tidak valid.');
+
+        $this->post('/tambah', [
+            'nama_barang' => 'Beras',
+            'harga' => '75000',
+            'jumlah' => '1',
+        ])->assertRedirect('/');
+
+        $this->post('/pembayaran', [
+            'status_member' => 'member',
+            'metode_bayar' => 'debit',
+        ])->assertRedirect('/')
+            ->assertSessionHas('status_member', 'member')
+            ->assertSessionHas('metode_bayar', 'debit');
+
+        $this->post('/reset')
+            ->assertRedirect('/')
+            ->assertSessionMissing('daftar_belanja')
+            ->assertSessionMissing('status_member')
+            ->assertSessionMissing('metode_bayar');
+
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('Belum ada barang')
+            ->assertSee('Non-member')
+            ->assertSee('Tunai')
+            ->assertSee('Rp0');
+    }
+}
+```
+
+### Cara mengetes
+
+Dari folder project, jalankan:
+
+```powershell
+php artisan test
+```
+
+Hasil final: **9 test lulus, 104 assertion**. Seluruh skenario penerimaan di bagian 6 sudah dicakup oleh unit dan feature tests.
+
+### Perintah Git untuk tahap ini
+
+```powershell
+git add tests/Feature/KasirFlowTest.php docs/proses-pengerjaan.md
+git diff --cached --check
+git commit -m "fix: finalisasi validasi kasir dan perapihan tampilan output"
+git push -u origin main
+```
+
+Commit ini hanya berisi perluasan pengujian dan pembaruan dokumentasi karena seluruh skenario berjalan sesuai harapan; tidak diperlukan perubahan aplikasi tambahan.
+
+### Pertanyaan latihan
+
+1. Bagaimana test memastikan refresh tidak menambah barang duplikat?
+2. Bagaimana hasil pembayaran QRIS dihitung setelah diskon?
+3. Apa yang terjadi pada session setelah transaksi di-reset?

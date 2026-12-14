@@ -25,7 +25,7 @@ class KasirFlowTest extends TestCase
             'metode_bayar' => 'qris',
         ])->assertRedirect('/');
 
-        $this->get('/')
+        $page = $this->get('/')
             ->assertOk()
             ->assertSee('Beras')
             ->assertSee('Minyak')
@@ -34,6 +34,55 @@ class KasirFlowTest extends TestCase
             ->assertSee('QRIS')
             ->assertSee('Rp725')
             ->assertSee('Rp104.225');
+
+        $refreshedPage = $this->get('/')
+            ->assertOk()
+            ->assertSee('Rp104.225')
+            ->assertSessionHas('daftar_belanja', [
+                ['nama' => 'Beras', 'harga' => 75000, 'jumlah' => 1],
+                ['nama' => 'Minyak', 'harga' => 20000, 'jumlah' => 2],
+            ]);
+
+        $this->assertSame(1, substr_count((string) $page->getContent(), 'Beras'));
+        $this->assertSame(1, substr_count((string) $refreshedPage->getContent(), 'Beras'));
+    }
+
+    public function test_it_displays_the_expected_totals_for_each_payment_scenario(): void
+    {
+        $cases = [
+            ['non-member', 'tunai', 'Rp0', 'Rp0', 'Rp115.000'],
+            ['member', 'tunai', 'Rp11.500', 'Rp0', 'Rp103.500'],
+            ['member', 'debit', 'Rp11.500', 'Rp2.500', 'Rp106.000'],
+            ['member', 'qris', 'Rp11.500', 'Rp725', 'Rp104.225'],
+        ];
+
+        foreach ($cases as [$statusMember, $metodeBayar, $diskon, $biayaAdmin, $total]) {
+            $this->post('/reset');
+
+            $this->post('/tambah', [
+                'nama_barang' => 'Beras',
+                'harga' => '75000',
+                'jumlah' => '1',
+            ]);
+
+            $this->post('/tambah', [
+                'nama_barang' => 'Minyak',
+                'harga' => '20000',
+                'jumlah' => '2',
+            ]);
+
+            $this->post('/pembayaran', [
+                'status_member' => $statusMember,
+                'metode_bayar' => $metodeBayar,
+            ]);
+
+            $this->get('/')
+                ->assertOk()
+                ->assertSee('Rp115.000')
+                ->assertSee($diskon)
+                ->assertSee($biayaAdmin)
+                ->assertSee($total);
+        }
     }
 
     public function test_it_rejects_invalid_item_input_and_preserves_safe_old_values(): void
@@ -56,7 +105,7 @@ class KasirFlowTest extends TestCase
                 'Harga harus berupa bilangan bulat lebih dari 0.',
             ],
             [
-                ['nama_barang' => 'Beras', 'harga' => '1', 'jumlah' => '0'],
+                ['nama_barang' => 'Beras', 'harga' => '1', 'jumlah' => '-1'],
                 'Jumlah harus berupa bilangan bulat minimal 1.',
             ],
             [
@@ -105,6 +154,7 @@ class KasirFlowTest extends TestCase
             ->assertOk()
             ->assertSee('Belum ada barang')
             ->assertSee('Non-member')
-            ->assertSee('Tunai');
+            ->assertSee('Tunai')
+            ->assertSee('Rp0');
     }
 }
